@@ -103,7 +103,7 @@ class _TugasPageState extends State<TugasPage> {
       tz.setLocalLocation(tz.getLocation('Asia/Jakarta'));
     }
 
-    const androidSettings = AndroidInitializationSettings('launcher_icon');
+    const androidSettings = AndroidInitializationSettings('app_icon');
     const settings = InitializationSettings(android: androidSettings);
     await flutterLocalNotificationsPlugin.initialize(settings);
   }
