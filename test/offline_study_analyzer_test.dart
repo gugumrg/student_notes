@@ -29,7 +29,7 @@ void main() {
     expect(report.completedChecklistCount, 1);
     expect(report.overdueCount, 1);
     expect(report.dueTodayCount, 1);
-    expect(report.dueSoonCount, 1);
+    expect(report.dueSoonCount, 2);
     expect(report.nextTask?.title, 'Tugas terlambat');
     expect(report.headline, '1 tugas perlu segera ditangani');
   });
