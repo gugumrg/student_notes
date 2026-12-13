@@ -59,14 +59,15 @@ class TugasPage extends StatefulWidget {
 class _TugasPageState extends State<TugasPage> {
   List<Task> tasks = [];
   late SharedPreferences preferences;
-  FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
+  final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
       FlutterLocalNotificationsPlugin();
+  late final Future<void> _notificationsReady;
 
   @override
   void initState() {
     super.initState();
     initializeSharedPreferences();
-    initializeNotifications();
+    _notificationsReady = initializeNotifications();
   }
 
   Future<void> initializeSharedPreferences() async {
@@ -268,6 +269,7 @@ class _TugasPageState extends State<TugasPage> {
   }
 
   Future<void> scheduleNotification(Task task) async {
+    await _notificationsReady;
     if (!task.scheduledDateTime.isAfter(DateTime.now())) {
       showSnackbar('Pengingat tidak dijadwalkan karena waktunya sudah lewat');
       return;
