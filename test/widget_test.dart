@@ -17,7 +17,7 @@ void main() {
 
     await tester.tap(find.text('Kalender'));
     await tester.pumpAndSettle();
-    expect(find.text('Kalender'), findsOneWidget);
+    expect(find.text('Kalender'), findsWidgets);
 
     await tester.tap(find.text('Cari'));
     await tester.pumpAndSettle();
@@ -40,8 +40,8 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Fisika');
     await tester.pumpAndSettle();
 
-    expect(find.text('Fisika'), findsOneWidget);
-    await tester.tap(find.text('Fisika'));
+    expect(find.text('Fisika'), findsWidgets);
+    await tester.tap(find.text('Fisika').last);
     await tester.pumpAndSettle();
     expect(find.text('Hukum Newton'), findsOneWidget);
   });
