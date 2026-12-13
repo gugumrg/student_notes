@@ -1,16 +1,58 @@
-# student_notes
+# Student Notes
 
-A new Flutter project.
+Aplikasi pendamping belajar berbasis Flutter untuk mengatur catatan, tugas, checklist, jadwal kelas, dan kalender dalam satu tempat.
 
-## Getting Started
+## Fitur
 
-This project is a starting point for a Flutter application.
+- **Beranda ringkas** dengan pintasan ke seluruh area belajar.
+- **Catatan**: tambah, edit, hapus, pencarian judul/isi, dan pemulihan setelah penghapusan.
+- **Tugas**: simpan tugas bersama deskripsi serta tenggat dan pengingat lokal.
+- **Checklist**: daftar pekerjaan yang dapat ditandai selesai.
+- **Jadwal kelas**: pengelompokan jadwal berdasarkan hari.
+- **Kalender**: tampilan kalender bulanan.
+- **Penyimpanan lokal** untuk data yang dikelola oleh fitur saat ini.
 
-A few resources to get you started if this is your first Flutter project:
+## Teknologi
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+- Flutter / Dart
+- Material 3
+- SharedPreferences untuk penyimpanan preferensi lokal
+- Table Calendar untuk kalender
+- Flutter Local Notifications untuk pengingat tugas
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Menjalankan aplikasi
+
+Pastikan Flutter SDK sudah terpasang, lalu jalankan:
+
+```bash
+flutter pub get
+flutter analyze
+flutter test
+flutter run
+```
+
+Untuk membuat APK debug:
+
+```bash
+flutter build apk --debug
+```
+
+APK akan tersedia di `build/app/outputs/flutter-apk/app-debug.apk`.
+
+Untuk APK release:
+
+```bash
+flutter build apk --release
+```
+
+Konfigurasi signing release perlu disiapkan sendiri sebelum distribusi publik.
+
+## Catatan pengembangan
+
+Data catatan yang sudah tersimpan menggunakan key SharedPreferences `notes` dengan properti `judul` dan `deskripsi`. Format tersebut tetap dipertahankan agar catatan lama tidak hilang saat pembaruan.
+
+Sebagian fitur jadwal/checklist masih memakai penyimpanan lokal sederhana. Sinkronisasi cloud, backup/restore, dan pengelolaan akun belum diaktifkan.
+
+## CI
+
+GitHub Actions menjalankan analisis statis dan pengujian widget pada setiap push dan pull request.
