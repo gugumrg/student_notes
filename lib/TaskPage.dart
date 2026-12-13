@@ -90,7 +90,7 @@ class _TaskPageState extends State<TaskPage> {
         action: SnackBarAction(
           label: 'Urungkan',
           onPressed: () async {
-            setState(() => _items.insert(index.clamp(0, _items.length) as int, removed));
+            setState(() => _items.insert(index.clamp(0, _items.length), removed));
             await _saveItems();
           },
         ),
