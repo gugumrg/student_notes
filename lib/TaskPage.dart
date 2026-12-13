@@ -79,18 +79,18 @@ class _TaskPageState extends State<TaskPage> {
   }
 
   Future<void> _removeItem(int index) async {
-    final removed = _items.removeAt(index);
-    setState(() {});
+    final removed = _items[index];
+    setState(() => _items.removeAt(index));
     await _saveItems();
     if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('"'${removed.title}'" dihapus'),
+        content: Text('Item "${removed.title}" dihapus'),
         action: SnackBarAction(
           label: 'Urungkan',
           onPressed: () async {
-            setState(() => _items.insert(index.clamp(0, _items.length), removed));
+            setState(() => _items.insert(index.clamp(0, _items.length) as int, removed));
             await _saveItems();
           },
         ),
@@ -190,9 +190,8 @@ class _TaskPageState extends State<TaskPage> {
                                 const SizedBox(width: 9),
                                 const Expanded(
                                   child: Text(
-                                    'Progres hari ini',
-                                    style:
-                                        TextStyle(fontWeight: FontWeight.w800),
+                                    'Progres checklist',
+                                    style: TextStyle(fontWeight: FontWeight.w800),
                                   ),
                                 ),
                                 Text(
@@ -216,7 +215,7 @@ class _TaskPageState extends State<TaskPage> {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              ' $_completedCount dari ${_items.length} tugas selesai',
+                              '$_completedCount dari ${_items.length} tugas selesai',
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                           ],
@@ -262,12 +261,11 @@ class _TaskPageState extends State<TaskPage> {
                       : ListView.separated(
                           padding: const EdgeInsets.fromLTRB(20, 0, 20, 100),
                           itemCount: _items.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(height: 9),
+                          separatorBuilder: (_, __) => const SizedBox(height: 9),
                           itemBuilder: (context, index) {
                             final item = _items[index];
                             return Dismissible(
-                              key: ValueKey('checklist-${index}-${item.title}'),
+                              key: ValueKey('checklist-$index-${item.title}'),
                               direction: DismissDirection.endToStart,
                               onDismissed: (_) => _removeItem(index),
                               background: Container(
@@ -283,10 +281,8 @@ class _TaskPageState extends State<TaskPage> {
                               child: Card(
                                 child: CheckboxListTile(
                                   value: item.checked,
-                                  onChanged: (value) =>
-                                      _toggleItem(index, value),
-                                  controlAffinity:
-                                      ListTileControlAffinity.leading,
+                                  onChanged: (value) => _toggleItem(index, value),
+                                  controlAffinity: ListTileControlAffinity.leading,
                                   activeColor: const Color(0xFF6750A4),
                                   title: Text(
                                     item.title,
@@ -295,9 +291,7 @@ class _TaskPageState extends State<TaskPage> {
                                       decoration: item.checked
                                           ? TextDecoration.lineThrough
                                           : TextDecoration.none,
-                                      color: item.checked
-                                          ? Colors.black45
-                                          : null,
+                                      color: item.checked ? Colors.black45 : null,
                                     ),
                                   ),
                                   secondary: Icon(
