@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:timezone/data/latest.dart' as tzdata;
+import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -106,7 +106,7 @@ class _TugasPageState extends State<TugasPage> {
 
     const androidSettings = AndroidInitializationSettings('app_icon');
     const settings = InitializationSettings(android: androidSettings);
-    await flutterLocalNotificationsPlugin.initialize(settings);
+    await flutterLocalNotificationsPlugin.initialize(settings: settings);
   }
 
   Future<bool> _requestNotificationPermission() async {
@@ -114,8 +114,11 @@ class _TugasPageState extends State<TugasPage> {
         .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>();
     if (android == null) return true;
-    final granted = await android.requestPermission();
-    return granted ?? false;
+    final notificationsGranted = await android.requestNotificationsPermission();
+    if (notificationsGranted != true) return false;
+
+    final exactAlarmsGranted = await android.requestExactAlarmsPermission();
+    return exactAlarmsGranted ?? false;
   }
 
   Future<void> showNotification(Task task) async {
@@ -129,10 +132,10 @@ class _TugasPageState extends State<TugasPage> {
     const NotificationDetails platformChannelSpecifics =
         NotificationDetails(android: androidPlatformChannelSpecifics);
     await flutterLocalNotificationsPlugin.show(
-      task.id,
-      task.title,
-      task.content,
-      platformChannelSpecifics,
+      id: task.id,
+      title: task.title,
+      body: task.content,
+      notificationDetails: platformChannelSpecifics,
       payload: jsonEncode(task.toJson()),
     );
   }
@@ -284,29 +287,31 @@ class _TugasPageState extends State<TugasPage> {
       task.scheduledDateTime,
       tz.local,
     );
-    await flutterLocalNotificationsPlugin.zonedSchedule(
-      task.id,
-      task.title,
-      task.content,
-      scheduledDateTime,
-      const NotificationDetails(
-        android: AndroidNotificationDetails(
-          'student_notes_tasks',
-          'Pengingat tugas',
-          channelDescription: 'Pengingat deadline tugas belajar',
-          importance: Importance.high,
-          priority: Priority.high,
+    try {
+      await flutterLocalNotificationsPlugin.zonedSchedule(
+        id: task.id,
+        title: task.title,
+        body: task.content,
+        scheduledDate: scheduledDateTime,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'student_notes_tasks',
+            'Pengingat tugas',
+            channelDescription: 'Pengingat deadline tugas belajar',
+            importance: Importance.high,
+            priority: Priority.high,
+          ),
         ),
-      ),
-      androidAllowWhileIdle: true,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
-      payload: jsonEncode(task.toJson()),
-    );
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        payload: jsonEncode(task.toJson()),
+      );
+    } catch (error) {
+      showSnackbar('Pengingat gagal dijadwalkan: periksa izin alarm dan notifikasi.');
+    }
   }
 
   Future<void> cancelNotification(Task task) async {
-    await flutterLocalNotificationsPlugin.cancel(task.id);
+    await flutterLocalNotificationsPlugin.cancel(id: task.id);
   }
 
   @override
