@@ -3,18 +3,52 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'schedule_store.dart';
+
+enum _ResultType { note, checklist, task, schedule }
+
+class _SearchResult {
+  final _ResultType type;
+  final String title;
+  final String description;
+
+  const _SearchResult(this.type, this.title, this.description);
+
+  String get category {
+    switch (type) {
+      case _ResultType.note:
+        return 'Catatan';
+      case _ResultType.checklist:
+        return 'Checklist';
+      case _ResultType.task:
+        return 'Tugas';
+      case _ResultType.schedule:
+        return 'Jadwal';
+    }
+  }
+}
+
 class SearchPage extends StatefulWidget {
+  const SearchPage({super.key});
+
   @override
-  _SearchPageState createState() => _SearchPageState();
+  State<SearchPage> createState() => _SearchPageState();
 }
 
 class _SearchPageState extends State<SearchPage> {
-  final TextEditingController _searchController = TextEditingController();
-  List<Map<String, String>> _notes = [];
-  List<ChecklistItem> _checklistItems = [];
-  List<String> _tasks = [];
-  List<String> _schedules = [];
-  List<Map<String, String>> _searchResults = [];
+  final _controller = TextEditingController();
+  final List<_SearchResult> _allItems = [];
+  bool _loading = true;
+
+  List<_SearchResult> get _results {
+    final query = _controller.text.trim().toLowerCase();
+    if (query.isEmpty) return [];
+    return _allItems.where((item) =>
+      item.title.toLowerCase().contains(query) ||
+      item.description.toLowerCase().contains(query) ||
+      item.category.toLowerCase().contains(query)
+    ).toList();
+  }
 
   @override
   void initState() {
@@ -24,328 +58,230 @@ class _SearchPageState extends State<SearchPage> {
 
   @override
   void dispose() {
-    _searchController.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
+  Future<void> _refreshData() async {
+    setState(() => _loading = true);
+    await _loadData();
+  }
+
   Future<void> _loadData() async {
-    await _loadNotes();
-    await _loadChecklistItems();
-    await _loadTasks();
-    await _loadSchedules();
-  }
+    final prefs = await SharedPreferences.getInstance();
+    final items = <_SearchResult>[];
 
-  Future<void> _loadNotes() async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    List<String> notesJson = prefs.getStringList('notes') ?? [];
-    List<Map<String, String>> notes = notesJson
-        .map((note) => Map<String, String>.from(jsonDecode(note)))
-        .toList();
-    setState(() {
-      _notes = notes;
-    });
-  }
-
-  Future<void> _loadChecklistItems() async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    List<String> storedItems = prefs.getStringList('checklistItems') ?? [];
-    setState(() {
-      _checklistItems =
-          storedItems.map((item) => ChecklistItem(item, false)).toList();
-    });
-  }
-
-  Future<void> _loadTasks() async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    List<String> storedTasks = prefs.getStringList('tasks') ?? [];
-    setState(() {
-      _tasks = storedTasks;
-    });
-  }
-
-  Future<void> _loadSchedules() async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    List<String> storedSchedules = prefs.getStringList('schedules') ?? [];
-    setState(() {
-      _schedules = storedSchedules;
-    });
-  }
-
-  void _searchData(String keyword) {
-    setState(() {
-      _searchResults = [];
-
-      // Cari di data catatan
-      for (var note in _notes) {
-        if (note['judul']!.contains(keyword) ||
-            note['deskripsi']!.contains(keyword)) {
-          _searchResults.add(note);
+    for (final raw in prefs.getStringList('notes') ?? <String>[]) {
+      try {
+        final value = jsonDecode(raw);
+        if (value is Map) {
+          final title = (value['judul'] ?? '').toString();
+          final body = (value['deskripsi'] ?? '').toString();
+          if (title.isNotEmpty || body.isNotEmpty) {
+            items.add(_SearchResult(_ResultType.note, title, body));
+          }
         }
-      }
-
-      // Cari di data checklist
-      for (var item in _checklistItems) {
-        if (item.title.contains(keyword)) {
-          _searchResults.add({'judul': item.title, 'deskripsi': ''});
-        }
-      }
-
-      // Cari di data tasks
-      for (var task in _tasks) {
-        if (task.contains(keyword)) {
-          _searchResults.add({'judul': task, 'deskripsi': ''});
-        }
-      }
-
-      // Cari di data schedules
-      for (var schedule in _schedules) {
-        if (schedule.contains(keyword)) {
-          _searchResults.add({'judul': schedule, 'deskripsi': ''});
-        }
-      }
-    });
-  }
-
-  void _navigateToPage(Map<String, String> data) {
-    if (data.containsKey('judul')) {
-      // Data adalah catatan
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => CatatanDetailPage(
-            judul: data['judul']!,
-            deskripsi: data['deskripsi']!,
-          ),
-        ),
-      );
-    } else {
-      // Data adalah checklist, tugas, atau jadwal
-      String title = data['title']!;
-      if (_checklistItems.any((item) => item.title == title)) {
-        // Data adalah checklist
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => ChecklistDetailPage(title),
-          ),
-        );
-      } else if (_tasks.contains(title)) {
-        // Data adalah tugas
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => TaskDetailPage(title),
-          ),
-        );
-      } else if (_schedules.contains(title)) {
-        // Data adalah jadwal
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => ScheduleDetailPage(title),
-          ),
-        );
+      } catch (_) {
+        // Ignore malformed legacy note entries.
       }
     }
+
+    final checklistTitles = prefs.getStringList('checklistItems') ?? <String>[];
+    final checked = prefs.getStringList('checklistChecked') ?? <String>[];
+    for (var index = 0; index < checklistTitles.length; index++) {
+      final status = index < checked.length && checked[index] == '1'
+          ? 'Selesai'
+          : 'Belum selesai';
+      items.add(_SearchResult(
+        _ResultType.checklist,
+        checklistTitles[index],
+        status,
+      ));
+    }
+
+    for (final raw in prefs.getStringList('tasks') ?? <String>[]) {
+      try {
+        final value = jsonDecode(raw);
+        if (value is Map) {
+          items.add(_SearchResult(
+            _ResultType.task,
+            (value['title'] ?? '').toString(),
+            (value['content'] ?? '').toString(),
+          ));
+        } else {
+          items.add(_SearchResult(_ResultType.task, raw, ''));
+        }
+      } catch (_) {
+        items.add(_SearchResult(_ResultType.task, raw, ''));
+      }
+    }
+
+    final schedules = await ScheduleStore.load();
+    for (final item in schedules) {
+      items.add(_SearchResult(
+        _ResultType.schedule,
+        item.title,
+        [item.day, item.time].where((part) => part.isNotEmpty).join(' • '),
+      ));
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _allItems
+        ..clear()
+        ..addAll(items);
+      _loading = false;
+    });
+  }
+
+  void _openResult(_SearchResult item) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _SearchDetailPage(result: item),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final results = _results;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Search'),
+        title: const Text('Cari'),
+        actions: [
+          IconButton(
+            tooltip: 'Perbarui hasil pencarian',
+            onPressed: _refreshData,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
       ),
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(16.0),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
             child: TextField(
-              controller: _searchController,
-              decoration: const InputDecoration(
-                labelText: 'Cari',
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.search),
+              controller: _controller,
+              onChanged: (_) => setState(() {}),
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                hintText: 'Cari catatan, tugas, atau jadwal',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _controller.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Hapus pencarian',
+                        onPressed: () {
+                          _controller.clear();
+                          setState(() {});
+                        },
+                        icon: const Icon(Icons.close_rounded),
+                      ),
               ),
-              onChanged: (value) {
-                _searchData(value);
-              },
             ),
           ),
           Expanded(
-            child: _searchResults.isNotEmpty
-                ? ListView.builder(
-                    itemCount: _searchResults.length,
-                    itemBuilder: (context, index) {
-                      Map<String, String> result = _searchResults[index];
-                      String category = _notes.contains(result)
-                          ? 'Catatan'
-                          : _checklistItems
-                                  .any((item) => item.title == result['judul'])
-                              ? 'Checklist'
-                              : _tasks.contains(result['judul'])
-                                  ? 'Tugas'
-                                  : 'Jadwal';
-
-                      Color chipColor =
-                          category == 'Tugas' ? Colors.orange : Colors.blue;
-
-                      return Card(
-                        child: ListTile(
-                          title: Text(
-                            result['judul']!,
-                            style: const TextStyle(fontWeight: FontWeight.bold),
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _controller.text.trim().isEmpty
+                    ? const _SearchEmpty(
+                        title: 'Temukan yang kamu cari',
+                        message: 'Cari catatan, checklist, tugas, dan jadwal dari satu tempat.',
+                      )
+                    : results.isEmpty
+                        ? const _SearchEmpty(
+                            title: 'Tidak ada hasil',
+                            message: 'Coba kata kunci yang berbeda.',
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                            itemCount: results.length,
+                            separatorBuilder: (_, __) => const SizedBox(height: 8),
+                            itemBuilder: (context, index) {
+                              final item = results[index];
+                              return Card(
+                                child: ListTile(
+                                  leading: CircleAvatar(
+                                    child: Icon(_iconFor(item.type)),
+                                  ),
+                                  title: Text(
+                                    item.title,
+                                    style: const TextStyle(fontWeight: FontWeight.w700),
+                                  ),
+                                  subtitle: Text(
+                                    item.description.isEmpty ? item.category : '${item.category} • ${item.description}',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  trailing: const Icon(Icons.chevron_right_rounded),
+                                  onTap: () => _openResult(item),
+                                ),
+                              );
+                            },
                           ),
-                          subtitle: Text(result['deskripsi']!),
-                          trailing: Chip(
-                            label: Text(
-                              category,
-                              style: const TextStyle(color: Colors.white),
-                            ),
-                            backgroundColor: chipColor,
-                          ),
-                          onTap: () {
-                            _navigateToPage(result);
-                          },
-                        ),
-                      );
-                    },
-                  )
-                : const Center(
-                    child: Text('Tidak ada hasil'),
-                  ),
           ),
+        ],
+      ),
+    );
+  }
+
+  IconData _iconFor(_ResultType type) {
+    switch (type) {
+      case _ResultType.note:
+        return Icons.sticky_note_2_outlined;
+      case _ResultType.checklist:
+        return Icons.checklist_rounded;
+      case _ResultType.task:
+        return Icons.assignment_outlined;
+      case _ResultType.schedule:
+        return Icons.calendar_month_outlined;
+    }
+  }
+}
+
+class _SearchDetailPage extends StatelessWidget {
+  final _SearchResult result;
+
+  const _SearchDetailPage({required this.result});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(result.category)),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Text(result.title, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+          if (result.description.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(result.description, style: Theme.of(context).textTheme.bodyLarge),
+          ],
         ],
       ),
     );
   }
 }
 
-class CatatanDetailPage extends StatelessWidget {
-  final String judul;
-  final String deskripsi;
-
-  const CatatanDetailPage({
-    Key? key,
-    required this.judul,
-    required this.deskripsi,
-  }) : super(key: key);
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Detail Catatan'),
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Judul: $judul',
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 8.0),
-            Text('Deskripsi: $deskripsi'),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class ChecklistDetailPage extends StatelessWidget {
+class _SearchEmpty extends StatelessWidget {
   final String title;
+  final String message;
 
-  const ChecklistDetailPage(this.title);
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Detail Checklist'),
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Judul: $title',
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class TaskDetailPage extends StatelessWidget {
-  final String title;
-
-  const TaskDetailPage(this.title);
+  const _SearchEmpty({required this.title, required this.message});
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Detail Tugas'),
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Judul: $title',
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.search_rounded, size: 54, color: Color(0xFF9A8DBB)),
+              const SizedBox(height: 14),
+              Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 6),
+              Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54)),
+            ],
+          ),
         ),
-      ),
-    );
-  }
-}
-
-class ScheduleDetailPage extends StatelessWidget {
-  final String title;
-
-  const ScheduleDetailPage(this.title);
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Detail Jadwal'),
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Judul: $title',
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class ChecklistItem {
-  String title;
-  bool isDone;
-
-  ChecklistItem(this.title, this.isDone);
+      );
 }

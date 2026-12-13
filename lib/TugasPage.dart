@@ -1,36 +1,52 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
+import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 class Task {
+  final int id;
   String title;
   String content;
   DateTime scheduledDateTime;
 
   Task({
+    required this.id,
     required this.title,
     required this.content,
     required this.scheduledDateTime,
   });
 
   factory Task.fromJson(Map<String, dynamic> json) {
+    final title = (json['title'] ?? '').toString();
+    final date = DateTime.parse(json['scheduledDateTime'].toString());
+    final storedId = json['id'];
     return Task(
-      title: json['title'],
-      content: json['content'],
-      scheduledDateTime: DateTime.parse(json['scheduledDateTime']),
+      id: storedId is num ? storedId.toInt() : _stableTaskId(title, date),
+      title: title,
+      content: (json['content'] ?? '').toString(),
+      scheduledDateTime: date,
     );
   }
 
-  Map<String, dynamic> toJson() {
-    return {
-      'title': title,
-      'content': content,
-      'scheduledDateTime': scheduledDateTime.toIso8601String(),
-    };
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'content': content,
+        'scheduledDateTime': scheduledDateTime.toIso8601String(),
+      };
+}
+
+int _stableTaskId(String title, DateTime date) {
+  final input = '$title|$date';
+  var hash = 0x811c9dc5;
+  for (final unit in input.codeUnits) {
+    hash = ((hash ^ unit) * 0x01000193) & 0x7fffffff;
   }
+  return hash == 0 ? 1 : hash;
 }
 
 class TugasPage extends StatefulWidget {
@@ -43,26 +59,32 @@ class TugasPage extends StatefulWidget {
 class _TugasPageState extends State<TugasPage> {
   List<Task> tasks = [];
   late SharedPreferences preferences;
-  FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
+  final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
       FlutterLocalNotificationsPlugin();
+  late final Future<void> _notificationsReady;
 
   @override
   void initState() {
     super.initState();
     initializeSharedPreferences();
-    initializeNotifications();
+    _notificationsReady = initializeNotifications();
   }
 
   Future<void> initializeSharedPreferences() async {
     preferences = await SharedPreferences.getInstance();
-    List<String>? savedTasks = preferences.getStringList('tasks');
-    if (savedTasks != null) {
-      setState(() {
-        tasks = savedTasks.map((taskString) {
-          return Task.fromJson(jsonDecode(taskString));
-        }).toList();
-      });
+    final savedTasks = preferences.getStringList('tasks') ?? <String>[];
+    final loaded = <Task>[];
+    for (final taskString in savedTasks) {
+      try {
+        loaded.add(Task.fromJson(
+          Map<String, dynamic>.from(jsonDecode(taskString) as Map),
+        ));
+      } catch (_) {
+        // Ignore malformed legacy records without losing other tasks.
+      }
     }
+    if (!mounted) return;
+    setState(() => tasks = loaded);
   }
 
   Future<void> saveTasksToSharedPreferences() async {
@@ -73,11 +95,30 @@ class _TugasPageState extends State<TugasPage> {
   }
 
   Future<void> initializeNotifications() async {
-    const AndroidInitializationSettings initializationSettingsAndroid =
-        AndroidInitializationSettings('app_icon');
-    final InitializationSettings initializationSettings =
-        const InitializationSettings(android: initializationSettingsAndroid);
-    await flutterLocalNotificationsPlugin.initialize(initializationSettings);
+    tzdata.initializeTimeZones();
+    try {
+      final timeZone = await FlutterTimezone.getLocalTimezone();
+      tz.setLocalLocation(tz.getLocation(timeZone.identifier));
+    } catch (_) {
+      // Safe fallback for devices where the timezone plugin is unavailable.
+      tz.setLocalLocation(tz.getLocation('Asia/Jakarta'));
+    }
+
+    const androidSettings = AndroidInitializationSettings('app_icon');
+    const settings = InitializationSettings(android: androidSettings);
+    await flutterLocalNotificationsPlugin.initialize(settings: settings);
+  }
+
+  Future<bool> _requestNotificationPermission() async {
+    final android = flutterLocalNotificationsPlugin
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+    if (android == null) return true;
+    final notificationsGranted = await android.requestNotificationsPermission();
+    if (notificationsGranted != true) return false;
+
+    final exactAlarmsGranted = await android.requestExactAlarmsPermission();
+    return exactAlarmsGranted ?? false;
   }
 
   Future<void> showNotification(Task task) async {
@@ -91,11 +132,11 @@ class _TugasPageState extends State<TugasPage> {
     const NotificationDetails platformChannelSpecifics =
         NotificationDetails(android: androidPlatformChannelSpecifics);
     await flutterLocalNotificationsPlugin.show(
-      0,
-      task.title,
-      task.content,
-      platformChannelSpecifics,
-      payload: task.toJson().toString(),
+      id: task.id,
+      title: task.title,
+      body: task.content,
+      notificationDetails: platformChannelSpecifics,
+      payload: jsonEncode(task.toJson()),
     );
   }
 
@@ -190,7 +231,7 @@ class _TugasPageState extends State<TugasPage> {
               child: const Text('Batal'),
             ),
             TextButton(
-              onPressed: () {
+              onPressed: () async {
                 String title = titleController.text;
                 String content = contentController.text;
                 DateTime scheduledDateTime = DateTime(
@@ -200,9 +241,14 @@ class _TugasPageState extends State<TugasPage> {
                   selectedTime.hour,
                   selectedTime.minute,
                 );
+                if (title.trim().isEmpty) {
+                  showSnackbar('Judul tugas wajib diisi');
+                  return;
+                }
                 Task newTask = Task(
-                  title: title,
-                  content: content,
+                  id: DateTime.now().microsecondsSinceEpoch.remainder(0x7fffffff),
+                  title: title.trim(),
+                  content: content.trim(),
                   scheduledDateTime: scheduledDateTime,
                 );
 
@@ -210,12 +256,12 @@ class _TugasPageState extends State<TugasPage> {
                   tasks.add(newTask);
                 });
 
-                saveTasksToSharedPreferences();
+                await saveTasksToSharedPreferences();
 
                 showSnackbar('Tugas berhasil ditambahkan');
                 Navigator.of(context).pop();
 
-                scheduleNotification(newTask);
+                await scheduleNotification(newTask);
               },
               child: const Text('Simpan'),
             ),
@@ -226,32 +272,46 @@ class _TugasPageState extends State<TugasPage> {
   }
 
   Future<void> scheduleNotification(Task task) async {
-    final tz.TZDateTime scheduledDateTime = tz.TZDateTime.from(
+    await _notificationsReady;
+    if (!task.scheduledDateTime.isAfter(DateTime.now())) {
+      showSnackbar('Pengingat tidak dijadwalkan karena waktunya sudah lewat');
+      return;
+    }
+    final permitted = await _requestNotificationPermission();
+    if (!permitted) {
+      showSnackbar('Izin notifikasi belum diberikan. Aktifkan dari pengaturan aplikasi.');
+      return;
+    }
+
+    final scheduledDateTime = tz.TZDateTime.from(
       task.scheduledDateTime,
       tz.local,
     );
-
-    await flutterLocalNotificationsPlugin.zonedSchedule(
-      0,
-      task.title,
-      task.content,
-      scheduledDateTime,
-      const NotificationDetails(
-        android: AndroidNotificationDetails(
-          'your channel name',
-          'your channel description',
-          importance: Importance.high,
-          priority: Priority.high,
+    try {
+      await flutterLocalNotificationsPlugin.zonedSchedule(
+        id: task.id,
+        title: task.title,
+        body: task.content,
+        scheduledDate: scheduledDateTime,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'student_notes_tasks',
+            'Pengingat tugas',
+            channelDescription: 'Pengingat deadline tugas belajar',
+            importance: Importance.high,
+            priority: Priority.high,
+          ),
         ),
-      ),
-      androidAllowWhileIdle: true,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
-    );
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        payload: jsonEncode(task.toJson()),
+      );
+    } catch (error) {
+      showSnackbar('Pengingat gagal dijadwalkan: periksa izin alarm dan notifikasi.');
+    }
   }
 
   Future<void> cancelNotification(Task task) async {
-    await flutterLocalNotificationsPlugin.cancel(0);
+    await flutterLocalNotificationsPlugin.cancel(id: task.id);
   }
 
   @override
@@ -386,7 +446,7 @@ class _TugasPageState extends State<TugasPage> {
                           child: const Text('Batal'),
                         ),
                         TextButton(
-                          onPressed: () {
+                          onPressed: () async {
                             String title = titleController.text;
                             String content = contentController.text;
                             DateTime scheduledDateTime = DateTime(
@@ -403,13 +463,13 @@ class _TugasPageState extends State<TugasPage> {
                               task.scheduledDateTime = scheduledDateTime;
                             });
 
-                            saveTasksToSharedPreferences();
+                            await saveTasksToSharedPreferences();
 
                             showSnackbar('Tugas berhasil diperbarui');
                             Navigator.of(context).pop();
 
-                            cancelNotification(task);
-                            scheduleNotification(task);
+                            await cancelNotification(task);
+                            await scheduleNotification(task);
                           },
                           child: const Text('Simpan'),
                         ),
@@ -434,17 +494,17 @@ class _TugasPageState extends State<TugasPage> {
                           child: const Text('Batal'),
                         ),
                         TextButton(
-                          onPressed: () {
+                          onPressed: () async {
                             setState(() {
                               tasks.remove(task);
                             });
 
-                            saveTasksToSharedPreferences();
+                            await saveTasksToSharedPreferences();
 
                             showSnackbar('Tugas berhasil dihapus');
                             Navigator.of(context).pop();
 
-                            cancelNotification(task);
+                            await cancelNotification(task);
                           },
                           child: const Text('Hapus'),
                         ),
