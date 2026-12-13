@@ -32,7 +32,7 @@ android {
     defaultConfig {
         multiDexEnabled true
         applicationId "com.example.student_notes"
-        minSdk flutter.minSdkVersion
+        minSdk 24
         targetSdk flutter.targetSdkVersion
         versionCode flutterVersionCode.toInteger()
         versionName flutterVersionName
