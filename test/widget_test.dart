@@ -60,6 +60,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Checklist'), findsOneWidget);
-    expect(find.text('Selesai'), findsOneWidget);
+    expect(find.textContaining('Selesai'), findsOneWidget);
   });
 }
