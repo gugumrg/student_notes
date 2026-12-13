@@ -1,10 +1,7 @@
 import 'package:flutter/material.dart';
 
-import 'CatatanPage.dart';
 import 'KalenderPage.dart';
 import 'SearchPage.dart';
-import 'TaskPage.dart';
-import 'TugasPage.dart';
 import 'beranda.dart';
 
 void main() {
@@ -71,8 +68,8 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _index = 0;
 
-  final List<Widget> _pages = const [
-    HomeScreen(),
+  final List<Widget> _pages = [
+    const HomeScreen(),
     KalenderPage(),
     SearchPage(),
   ];
