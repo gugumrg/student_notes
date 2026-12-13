@@ -231,7 +231,7 @@ class _TugasPageState extends State<TugasPage> {
               child: const Text('Batal'),
             ),
             TextButton(
-              onPressed: () {
+              onPressed: () async {
                 String title = titleController.text;
                 String content = contentController.text;
                 DateTime scheduledDateTime = DateTime(
@@ -256,12 +256,12 @@ class _TugasPageState extends State<TugasPage> {
                   tasks.add(newTask);
                 });
 
-                saveTasksToSharedPreferences();
+                await saveTasksToSharedPreferences();
 
                 showSnackbar('Tugas berhasil ditambahkan');
                 Navigator.of(context).pop();
 
-                scheduleNotification(newTask);
+                await scheduleNotification(newTask);
               },
               child: const Text('Simpan'),
             ),
@@ -446,7 +446,7 @@ class _TugasPageState extends State<TugasPage> {
                           child: const Text('Batal'),
                         ),
                         TextButton(
-                          onPressed: () {
+                          onPressed: () async {
                             String title = titleController.text;
                             String content = contentController.text;
                             DateTime scheduledDateTime = DateTime(
@@ -463,13 +463,13 @@ class _TugasPageState extends State<TugasPage> {
                               task.scheduledDateTime = scheduledDateTime;
                             });
 
-                            saveTasksToSharedPreferences();
+                            await saveTasksToSharedPreferences();
 
                             showSnackbar('Tugas berhasil diperbarui');
                             Navigator.of(context).pop();
 
-                            cancelNotification(task);
-                            scheduleNotification(task);
+                            await cancelNotification(task);
+                            await scheduleNotification(task);
                           },
                           child: const Text('Simpan'),
                         ),
@@ -494,17 +494,17 @@ class _TugasPageState extends State<TugasPage> {
                           child: const Text('Batal'),
                         ),
                         TextButton(
-                          onPressed: () {
+                          onPressed: () async {
                             setState(() {
                               tasks.remove(task);
                             });
 
-                            saveTasksToSharedPreferences();
+                            await saveTasksToSharedPreferences();
 
                             showSnackbar('Tugas berhasil dihapus');
                             Navigator.of(context).pop();
 
-                            cancelNotification(task);
+                            await cancelNotification(task);
                           },
                           child: const Text('Hapus'),
                         ),
