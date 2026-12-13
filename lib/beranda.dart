@@ -3,6 +3,7 @@ import 'TugasPage.dart';
 import 'JadwalPage.dart';
 import 'TaskPage.dart';
 import 'CatatanPage.dart';
+import 'widgets/offline_ai_insight_card.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -42,6 +43,8 @@ class HomeScreen extends StatelessWidget {
                       ],
                     ),
                   ),
+                  const SizedBox(height: 18),
+                  const OfflineAiInsightCard(),
                   const SizedBox(height: 26),
                   Text('Menu belajar', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
                   const SizedBox(height: 5),
