@@ -52,7 +52,7 @@ void main() {
       'checklistItems': ['Satu', 'Dua', 'Tiga'],
       'checklistChecked': ['1', '1', '0'],
       'tasks': [
-        '{"title":"Tugas besok","scheduledDateTime":"2026-12-14T10:00:00.000"}',
+        '{"title":"Tugas besok","scheduledDateTime":"2026-12-14T07:00:00.000"}',
       ],
     });
 
