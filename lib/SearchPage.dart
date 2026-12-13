@@ -62,6 +62,11 @@ class _SearchPageState extends State<SearchPage> {
     super.dispose();
   }
 
+  Future<void> _refreshData() async {
+    setState(() => _loading = true);
+    await _loadData();
+  }
+
   Future<void> _loadData() async {
     final prefs = await SharedPreferences.getInstance();
     final items = <_SearchResult>[];
@@ -141,7 +146,16 @@ class _SearchPageState extends State<SearchPage> {
   Widget build(BuildContext context) {
     final results = _results;
     return Scaffold(
-      appBar: AppBar(title: const Text('Cari')),
+      appBar: AppBar(
+        title: const Text('Cari'),
+        actions: [
+          IconButton(
+            tooltip: 'Perbarui hasil pencarian',
+            onPressed: _refreshData,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Padding(
